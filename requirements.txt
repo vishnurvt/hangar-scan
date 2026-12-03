@@ -1,0 +1,8 @@
+numpy
+scipy
+trimesh==5.2.2
+embreex==4.4.0.post1
+libigl==2.6.3
+fastapi
+uvicorn
+python-multipart

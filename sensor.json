@@ -1,0 +1,38 @@
+{
+  "product": "Leica Geosystems RTC360",
+  "datasheet": "https://shop.leica-geosystems.com/sites/default/files/2024-10/Leica-RTC360-DS-872750-0422-en_0.pdf",
+  "manual": "https://leicartc360.ru/wa-data/public/site/img/doc/870891_Leica_RTC360_UM_v1.0.1_en.pdf",
+  "power": "External supply",
+  "fov_deg": [
+    360,
+    300
+  ],
+  "min_m": 0.5,
+  "modes": {
+    "low": {
+      "pitch_mm_at_10m": 12,
+      "max_m": 130,
+      "seconds": 25
+    },
+    "medium": {
+      "pitch_mm_at_10m": 6,
+      "max_m": 130,
+      "seconds": 50
+    },
+    "high": {
+      "pitch_mm_at_10m": 3,
+      "max_m": 65,
+      "seconds": 100
+    }
+  },
+  "angular_arcsec": 18,
+  "range_accuracy_mm": 1,
+  "range_ppm": 10,
+  "range_noise_mm_at_10_20m": [
+    0.4,
+    0.5
+  ],
+  "assumptions": "Model angular accuracy as Gaussian per tangent axis. Draw a shared range bias per station and independent range noise extrapolated linearly with distance. Mount installation standard deviations are engineering assumptions. Full dome time charged even when only selected samples are processed.",
+  "mount_sigma_m": 0.01,
+  "mount_sigma_deg": 0.05
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hangar scan</title>
+<style>
+body{margin:3vh auto;padding:0 4%;max-width:1120px;background:#101820;color:#eef4fa;font:16px/1.5 system-ui}
+h1{font-size:30px;margin-bottom:0}p{color:#bed0df}button,select,input::file-selector-button,a{font:inherit;border:0;border-radius:5px;background:#294155;color:white;padding:8px 14px;cursor:pointer}
+form,nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+button[type=submit],a{background:#85e4ca;color:#10292a;text-decoration:none}
+button:disabled{opacity:.5}canvas{display:block;width:100%;height:55vh;background:#111e2a;border:1px solid #344654;margin:16px 0}
+#events{color:#ff9797;white-space:pre-line}
+</style>
+<h1>Hangar scan</h1>
+<p>Eight Leica RTC360 stations · High density · World coordinates in metres, Z up</p>
+<form><input name="file" type="file" accept=".stl" required><button type="submit">Start scan</button></form>
+<p id="status" role="status">Upload one positioned object. Keep the run URL to return for your downloads.</p>
+<section hidden>
+<nav><a id="cloud">Download PLY</a><a id="report">Download run report</a></nav>
+<p id="events"></p>
+<canvas></canvas>
+<nav><button id="play">Pause</button><select aria-label="Camera" id="camera"><option>Hangar overview</option></select><span id="time"></span></nav>
+<p>Drag to orbit, scroll to zoom. Cyan lines show the active scan plane, shortened for readability. Red marks clearance conflicts at installation. Select a station to inspect its rotating head.</p>
+</section>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script>
+<script type="module" src="/web/viewer.js"></script>
+</html>

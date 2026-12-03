@@ -1,0 +1,9 @@
+.deps/
+node_modules/
+mounted*.json
+.venv/
+__pycache__/
+runs/
+/*.ply
+/AGENTS.md
+/sample-bom.pdf

@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!package*.json
+!requirements.txt
+!*.py
+!sensor.json
+!Hangar_model.stl
+!web/
+!web/**
