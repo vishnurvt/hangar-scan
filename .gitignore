@@ -4,6 +4,7 @@ mounted*.json
 .venv/
 __pycache__/
 runs/
+/outputs/
 /*.ply
 /AGENTS.md
 /sample-bom.pdf
