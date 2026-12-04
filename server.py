@@ -12,6 +12,7 @@ import numpy as np
 
 from hardware import head, bracket
 from main import ROOT, run
+import preview
 
 app = FastAPI(docs_url=None, redoc_url=None)
 queue = ThreadPoolExecutor(max_workers=1)
@@ -80,6 +81,14 @@ def equipment(key: UUID):
 
 @app.get("/runs/{key}/{asset}")
 def download(key: UUID, asset: str):
+    if asset == "preview.bin":
+        log = status(key)
+        if log["status"] != "complete":
+            raise HTTPException(409,"Run unfinished")
+        folder = runs/str(key)
+        if not (folder/asset).exists():
+            preview.build(folder,log)
+        return FileResponse(folder/asset,media_type="application/octet-stream")
     if asset not in ("object.stl","scan.ply","scan.json") or status(key)["status"] != "complete":
         raise HTTPException(404,"Output unavailable")
     return FileResponse(runs/str(key)/asset,filename=asset)

@@ -75,7 +75,7 @@ class Hangar:
         return ids[keep], points[keep]
 
 
-def scan(measure, hangar, nominal, pitch_mm, emit):
+def scan(measure, hangar, nominal, pitch_mm, emit, record_pose=None):
     # Simulate selected samples of a full physical sweep. Search the whole dome
     # on a sparse grid, then retain native-resolution samples in detected tiles.
     pitch = pitch_mm / 10000
@@ -84,6 +84,10 @@ def scan(measure, hangar, nominal, pitch_mm, emit):
     pixels = np.indices((shape+stride-1)//stride).reshape(2,-1).T * stride
     local = measure(directions(pixels, shape))
     pose = hangar.calibrate(local, nominal)
+    if record_pose is not None:
+        transform = np.eye(4)
+        transform[:3,:3], transform[:3,3] = pose
+        record_pose(transform.tolist())
     ids, coarse = hangar.foreground(local, *pose)
     if not len(ids):
         return 0

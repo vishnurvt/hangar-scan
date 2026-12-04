@@ -61,14 +61,16 @@ def run(obj, output, density="high"):
                           for event in events)
             reason = "Installation conflict" if stopped else None
             n = 0
+            registration = {}
             if not stopped:
                 try:
-                    n = scan(measure, hangar, nominal, mode["pitch_mm_at_10m"], emit)
+                    n = scan(measure, hangar, nominal, mode["pitch_mm_at_10m"], emit,
+                             lambda matrix: registration.update(registration=matrix))
                 except CalibrationError as exc:
                     reason = str(exc)
             total += n
             log["stations"].append(dict(name=name,points=n,stopped=stopped,
-                                        reason=reason,display_pose=pose.tolist()))
+                                        reason=reason,display_pose=pose.tolist(),**registration))
             report.write_text(json.dumps(log,indent=2))
             print(f"{name}: {n:,} points ({perf_counter()-start:.1f}s elapsed)", flush=True)
         stream.seek(0)

@@ -20,7 +20,11 @@ npm ci
 python -m uvicorn server:app --port 8766
 ```
 
-Open http://127.0.0.1:8766, upload an STL and keep the resulting run URL. Processing continues in the background. Download the PLY and report after completion. The station selector provides close-up views. The replay shows the simultaneous sweep at 5× speed. A stationary mount has no travel path. The cyan fan represents the active vertical plane at a shortened display radius.
+Open http://127.0.0.1:8766, upload an STL and keep the resulting run URL. Processing continues in the background. Download the PLY and report after completion. Select a station for a close-up, drag the timeline to pause and inspect the sweep, or jump to the end. Hide Object to see the reconstruction. Hide Hangar, Scanners and Scan planes to isolate the cloud.
+
+The browser preview samples up to 40,000 actual PLY points per station. Colors identify stations. The registered count includes all retained measurements. The preview count includes only displayed samples. Cyan fans show the active vertical plane at a shortened radius. Colored lines connect stations to recent measurements. Mounts are stationary.
+
+Replay timing is modeled in 1,000 equal intervals of a simultaneous half-turn. The preview uses the estimated registration transform to recover each point's local beam angle. Older runs use nominal mount coordinates and display a timing notice. The preview reads the completed PLY and report independently of reconstruction. It never changes the downloaded cloud.
 
 For container hosting, build the included Dockerfile on Linux x86-64. The server reads PORT (default 8000). Use one process and one replica. Runs queue serially and stay in the runs directory. Provision storage for uploads and outputs, avoid redeploying during judging, and keep the service available for at least 120 hours after submission. Files on ephemeral storage can disappear on restart. Treat each run URL as private to its recipients.
 

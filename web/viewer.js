@@ -39,6 +39,7 @@ async function poll() {
   $('#cloud').href = url+'/scan.ply'
   $('#report').href = url+'/scan.json'
   $('section').hidden = false
+  $('#events').classList.toggle('warning',log.collisions.length>0)
   $('#events').textContent = log.collisions.length ?
     log.collisions.map(e=>e.seconds+' s · '+e.parts.join(' / ')).join('\n') : 'No clearance conflicts detected.'
   await replay(url,log)
@@ -67,26 +68,36 @@ async function replay(url,log) {
   const sun = new T.DirectionalLight(0xffffff,2)
   sun.position.set(2,-3,5)
   scene.add(sun)
-  scene.add(new T.LineSegments(new T.EdgesGeometry(hall,25),
-    new T.LineBasicMaterial({color:0x7892aa,transparent:true,opacity:.36})))
-  scene.add(new T.Mesh(object,new T.MeshStandardMaterial({color:0xe2a762,side:T.DoubleSide})))
+  const building = new T.LineSegments(new T.EdgesGeometry(hall,25),
+    new T.LineBasicMaterial({color:0x7892aa,transparent:true,opacity:.36}))
+  const target = new T.Mesh(object,new T.MeshStandardMaterial({
+    color:0x89939c,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2}))
+  scene.add(building,target)
+  const palette=['#52dfff','#ff78be','#ffd65a','#86ef94','#b891ff','#ff9255','#39e7bf','#fff5ed']
+  const mounts=[], fans=[]
   const conflicts = new Set(log.collisions.flatMap(e=>e.parts))
   const heads = log.stations.map((s,i)=>{
     const base = new T.Group()
     base.applyMatrix4(new T.Matrix4().set(...s.display_pose.flat()))
     const rotating = hardware(equipment.head,conflicts.has(s.name+' scanner'))
     const rays = []
-    for(let a=-60;a<=240;a+=3){
+    for(let a=-60;a<=240;a+=15){
       const t=a*Math.PI/180
-      rays.push(0,0,0,0,-8*Math.cos(t),8*Math.sin(t))
+      rays.push(0,0,0,0,-2*Math.cos(t),2*Math.sin(t))
     }
     const field = new T.BufferGeometry()
     field.setAttribute('position',new T.Float32BufferAttribute(rays,3))
-    if(!s.stopped) rotating.add(new T.LineSegments(field,new T.LineBasicMaterial({color:0x58efef,transparent:true,opacity:.32})))
-    base.add(rotating)
+    const fan=new T.LineSegments(field,new T.LineBasicMaterial({color:0x58efef,transparent:true,opacity:.48}))
+    fans.push(fan)
+    base.add(rotating,fan)
     const alert = log.collisions.some(e=>e.parts.some(p=>p.startsWith(s.name+' ')))
     if(alert) base.add(new T.Mesh(new T.SphereGeometry(.65,12,8),new T.MeshBasicMaterial({color:0xff3232,wireframe:true})))
-    scene.add(base,hardware(equipment.mounts[i],conflicts.has(s.name+' mount')))
+    mounts.push(hardware(equipment.mounts[i],conflicts.has(s.name+' mount')))
+    scene.add(base,mounts[i])
+    const key=document.createElement('span')
+    key.style.color=palette[i]
+    key.textContent='● '+s.name+(s.stopped?' (stopped)':s.reason?' (unregistered)':'')
+    $('#legend').append(key)
     $('#camera').add(new Option(s.name+' · RTC360'))
     return rotating
   })
@@ -103,16 +114,91 @@ async function replay(url,log) {
   }
   $('#camera').onchange=focus
   focus()
-  let playing=true, elapsed=0, last=performance.now()
-  $('#play').onclick=()=>{
-    playing=!playing
-    $('#play').textContent=playing?'Pause':'Play'
+  $('#time').textContent='Preparing preview…'
+  const response=await fetch(url+'/preview.bin')
+  if(!response.ok) throw Error('Could not load the measured point preview.')
+  const data=await response.arrayBuffer()
+  const bins=1000, histogram=new Uint32Array(data,0,bins)
+  const rows=new Float32Array(data,bins*4)
+  const xyz=[], colors=[], totals=[0], ends=[0]
+  const shades=palette.map(c=>new T.Color(c))
+  for(let b=0,j=0;b<bins;b++){
+    while(j<rows.length && rows[j+4]===b){
+      xyz.push(rows[j],rows[j+1],rows[j+2])
+      colors.push(...shades[rows[j+3]].toArray())
+      j+=5
+    }
+    totals.push(totals[b]+histogram[b])
+    ends.push(j/5)
   }
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  const cloud=new T.Points(geometry,new T.PointsMaterial({vertexColors:true,size:2,sizeAttenuation:false}))
+  scene.add(cloud)
+  if(log.stations.some(s=>s.points && !s.registration))
+    $('#note').textContent+=' Older run: timing is approximate and uses nominal mount positions.'
+  $('#collisions').textContent=log.collisions.length
+  const links=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({
+    vertexColors:true,transparent:true,opacity:.42,depthWrite:false}))
+  scene.add(links)
+  let playing=true, progress=0, last=performance.now(), previous=-1
+  function update(){
+    const b=Math.floor(progress)
+    const finished=b===bins
+    const angle=Math.PI*progress/bins
+    heads.forEach((h,i)=>{
+      h.visible=mounts[i].visible=$('#hardware').checked
+      h.rotation.z=fans[i].rotation.z=log.stations[i].stopped?0:angle
+      fans[i].visible=$('#planes').checked && !finished && !log.stations[i].stopped
+    })
+    building.visible=$('#hall').checked
+    target.visible=$('#object').checked
+    cloud.visible=$('#points').checked
+    links.visible=$('#planes').checked && !finished
+    $('#legend').hidden=!cloud.visible && !links.visible
+    geometry.setDrawRange(0,ends[b])
+    $('#timeline').value=b
+    $('#time').textContent=(progress*log.seconds/bins).toFixed(1)+' / '+log.seconds+' s'
+    $('#play').textContent=playing?'Pause':finished?'Replay':'Play'
+    $('#active').textContent=(finished?0:log.stations.filter(s=>!s.stopped).length)+' / '+heads.length
+    $('#count').textContent=totals[b].toLocaleString()
+    $('#shown').textContent=(cloud.visible?ends[b]:0).toLocaleString()
+    if(previous===b)return
+    previous=b
+    // Draw only actual recent returns. Never extend a beam through the object.
+    const lines=[], tints=[], used=heads.map(()=>0)
+    for(let k=ends[b]-1;k>=ends[Math.max(0,b-2)];k--){
+      const i=rows[5*k+3]
+      if(used[i]++>=5)continue
+      lines.push(...heads[i].parent.position.toArray(),...xyz.slice(3*k,3*k+3))
+      const color=shades[i].toArray()
+      tints.push(...color,...color)
+    }
+    links.geometry.dispose()
+    links.geometry=new T.BufferGeometry()
+    links.geometry.setAttribute('position',new T.Float32BufferAttribute(lines,3))
+    links.geometry.setAttribute('color',new T.Float32BufferAttribute(tints,3))
+  }
+  function seek(value,play){
+    progress=value
+    playing=play
+    last=performance.now()
+    update()
+  }
+  $('#play').onclick=()=>seek(progress===bins?0:progress,!playing)
+  $('#restart').onclick=()=>seek(0,true)
+  $('#end').onclick=()=>seek(bins,false)
+  $('#timeline').oninput=e=>seek(Number(e.target.value),false)
+  document.querySelectorAll('fieldset input').forEach(el=>el.onchange=update)
+  update()
   renderer.setAnimationLoop(now=>{
-    if(playing) elapsed=(elapsed+Math.max(0,now-last)*.005)%log.seconds
+    if(playing){
+      progress=Math.min(bins,progress+Math.max(0,now-last)*Number($('#speed').value)/log.seconds)
+      if(progress===bins)playing=false
+      update()
+    }
     last=now
-    heads.forEach((h,i)=>h.rotation.z=log.stations[i].stopped?0:Math.PI*elapsed/log.seconds)
-    $('#time').textContent=elapsed.toFixed(1)+' / '+log.seconds+' s · 5× replay'
     if(canvas.width!==canvas.clientWidth || canvas.height!==canvas.clientHeight){
       renderer.setSize(canvas.clientWidth,canvas.clientHeight,false)
       camera.aspect=canvas.width/canvas.height

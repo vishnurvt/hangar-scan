@@ -9,18 +9,47 @@ h1{font-size:30px;margin-bottom:0}p{color:#bed0df}button,select,input::file-sele
 form,nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 button[type=submit],a{background:#85e4ca;color:#10292a;text-decoration:none}
 button:disabled{opacity:.5}canvas{display:block;width:100%;height:55vh;background:#111e2a;border:1px solid #344654;margin:16px 0}
-#events{color:#ff9797;white-space:pre-line}
+#events{color:#85e4ca;white-space:pre-line;margin-left:auto}
+#events.warning{color:#ff9797}
+fieldset{display:flex;flex-wrap:wrap;gap:14px;border:0;padding:12px 0 0;margin:0}
+label{cursor:pointer}input{accent-color:#85e4ca}
+#legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px;font-size:14px}
+#legend[hidden]{display:none}
+#timeline{flex:1;min-width:160px}
+output,footer{font-variant-numeric:tabular-nums}
+footer{display:flex;flex-wrap:wrap;gap:22px;margin-top:14px;color:#bed0df}
+strong{color:white}small{color:#bed0df}
 </style>
 <h1>Hangar scan</h1>
 <p>Eight Leica RTC360 stations · High density · World coordinates in metres, Z up</p>
 <form><input name="file" type="file" accept=".stl" required><button type="submit">Start scan</button></form>
 <p id="status" role="status">Upload one positioned object. Keep the run URL to return for your downloads.</p>
 <section hidden>
-<nav><a id="cloud">Download PLY</a><a id="report">Download run report</a></nav>
-<p id="events"></p>
+<nav><a id="cloud">Download PLY</a><a id="report">Download run report</a><span id="events"></span></nav>
+<fieldset aria-label="Visible layers">
+<label><input type="checkbox" id="object" checked> Object</label>
+<label><input type="checkbox" id="points" checked> Point cloud</label>
+<label><input type="checkbox" id="hall" checked> Hangar</label>
+<label><input type="checkbox" id="hardware" checked> Scanners</label>
+<label><input type="checkbox" id="planes" checked> Scan planes</label>
+<select aria-label="Camera" id="camera"><option>Hangar overview</option></select>
+</fieldset>
+<div id="legend"></div>
 <canvas></canvas>
-<nav><button id="play">Pause</button><select aria-label="Camera" id="camera"><option>Hangar overview</option></select><span id="time"></span></nav>
-<p>Drag to orbit, scroll to zoom. Cyan lines show the active scan plane, shortened for readability. Red marks clearance conflicts at installation. Select a station to inspect its rotating head.</p>
+<nav>
+<button id="play">Pause</button><button id="restart">Restart</button>
+<select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="5" selected>5×</option><option value="10">10×</option></select>
+<input id="timeline" type="range" min="0" max="1000" value="0" aria-label="Sweep progress">
+<output id="time"></output><button id="end">Jump to end</button>
+</nav>
+<footer>
+<span>Active scanners <strong id="active"></strong></span>
+<span>Registered points <strong id="count"></strong></span>
+<span>Preview points <strong id="shown"></strong></span>
+<span>Collisions <strong id="collisions"></strong></span>
+</footer>
+<p>Hide Object to inspect the measured cloud alone. Colors identify the contributing station. The PLY contains every registered point. Drag to orbit and scroll to zoom.</p>
+<small id="note">Cyan fans show the sweep direction. Colored lines connect scanners to a sample of recent returns. Replay timing follows the modeled sweep angle.</small>
 </section>
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script>
 <script type="module" src="/web/viewer.js"></script>
