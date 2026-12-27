@@ -1,4 +1,4 @@
-"""Perception uses the published map, nominal mounts and local laser returns."""
+"""Estimate station poses and extract object returns using the hangar map."""
 import numpy as np
 import igl
 from scipy.spatial.transform import Rotation
@@ -66,7 +66,7 @@ class Hangar:
         keep = squared > (.008 + .00028*depth[selected])**2
         if self.fixtures is not None:
             # Only the nominal installation drawing is available to perception.
-            # All fixtures lie in narrow perimeter bands of the published map.
+            # All fixtures lie in narrow bands along the hangar perimeter.
             near = (abs(points[:,0]) > 37) | (abs(points[:,1]) > 33)
             if near.any():
                 d2, _, _ = self.hardware.squared_distance(

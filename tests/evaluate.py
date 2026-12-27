@@ -1,4 +1,4 @@
-"""Offline only. Compare a finished world-frame PLY to the development STL."""
+"""Measure coverage and point-to-surface error against a reference mesh."""
 import argparse
 import json
 
@@ -37,8 +37,7 @@ def score(mesh, points, samples=200000):
 
 
 def read_points(path):
-    # Memory-map our packed XYZ output. Other layouts (e.g. the sample with
-    # sensor tags) use the general PLY loader.
+    # Memory-map packed XYZ output. Use the general loader for other PLY layouts.
     with open(path, "rb") as stream:
         lines = [stream.readline().strip() for _ in range(7)]
         if (lines[:2] == [b"ply", b"format binary_little_endian 1.0"]

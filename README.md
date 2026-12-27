@@ -1,63 +1,86 @@
-# Hangar Scan Challenge
+# Hangar Scan
 
-The same Python pipeline serves the browser and command line. Each run produces a binary PLY and a JSON report with station counts, timings and installation conflicts.
+Hangar Scan simulates eight fixed laser scanners reconstructing an object inside an aircraft hangar. It uses the walls, floor and roof to estimate where each scanner is, then removes those surfaces to isolate the object. The result is a single 3D point cloud you can inspect in a browser or download as a binary PLY.
 
-See the [hardware budget and system write-up](BOM.pdf) and [scanner specifications](sensor.json).
+![Oblique view of a Boeing 787-10 point cloud with the wings, nacelles, tail and landing gear visible in different station colors](docs/aircraft.png)
 
-## Run locally
+*Boeing 787-10 reconstruction. Each color identifies a scanner. The plot shows 650,000 of the 35.6 million simulated returns retained in the full scan.*
 
-Use Python 3.12 in a virtual environment. From this directory, run the following commands with the environment active.
+## Run a scan
+
+Start with the included [787-10 model](b787_10.stl). For your own STL, position the object in metres inside the [hangar](Hangar_model.stl). The floor spans 80 × 72 m, with its center at the origin and Z pointing up. The simulator preserves the coordinates in the file.
+
+```sh
+git clone https://github.com/vishnurvt/hangar-scan.git
+cd hangar-scan
+```
+
+### Browser with Docker
+
+```sh
+docker build -t hangar-scan .
+docker run --rm -p 127.0.0.1:8766:8000 -v hangar-runs:/app/runs hangar-scan
+```
+
+Open [localhost:8766](http://127.0.0.1:8766), select `b787_10.stl` and click **Start scan**. The browser uses high density. Allow a few minutes for processing and about 427 MB for the aircraft PLY. Save the run URL to return to the results. The Docker volume keeps uploads and results across restarts.
+
+Once the scan finishes, select **Jump to end** and turn off **Object** to see what the scanners measured. Drag the timeline back to watch the cloud build up. Select a station to inspect the rotating head and its scan plane.
+
+### Python command line
+
+With a Python 3.12 virtual environment active, try a smaller scan first.
 
 ```sh
 python -m pip install -r requirements.txt
-python main.py b787_10.stl result.ply --density high
+python main.py b787_10.stl aircraft.ply --density low
 ```
 
-For the browser interface install Node.js and run the following from the same directory.
+- `aircraft.ply` contains the registered XYZ coordinates in metres as little-endian 32-bit floats.
+- `aircraft.json` records per-station counts, pose estimates, clearance conflicts, simulated sweep duration and elapsed processing time.
+
+Choose a fresh output name for each run. Density options are `low`, `medium` and `high` (default).
+
+To run the browser interface without Docker, install Node.js and run these commands in the same environment.
 
 ```sh
 npm ci
 python -m uvicorn server:app --port 8766
 ```
 
-Open http://127.0.0.1:8766, upload an STL and keep the resulting run URL. Processing continues in the background. Download the PLY and report after completion. Select a station for a close-up, drag the timeline to pause and inspect the sweep, or jump to the end. Hide Object to see the reconstruction. Hide Hangar, Scanners and Scan planes to isolate the cloud.
+The [FastAPI server](server.py) processes one scan at a time and saves each run under `runs/`. Use one worker and one replica. Anyone with a run URL can retrieve the input and outputs, so keep the service on a trusted network.
 
-The browser preview samples up to 40,000 actual PLY points per station. Colors identify stations. The registered count includes all retained measurements. The preview count includes only displayed samples. Cyan fans show the active vertical plane at a shortened radius. Colored lines connect stations to recent measurements. Mounts are stationary.
+## How it works
 
-Replay timing is modeled in 1,000 equal intervals of a simultaneous half-turn. The preview uses the estimated registration transform to recover each point's local beam angle. Older runs use nominal mount coordinates and display a timing notice. The preview reads the completed PLY and report independently of reconstruction. It never changes the downloaded cloud.
+Four simulated Leica RTC360 scanners sit 0.65 m above the floor to see under overhangs. Four more sit at 13.6 m, just above the upper catwalk rails. All eight sweep concurrently in simulated time. The Python process handles the stations in sequence.
 
-For container hosting, build the included Dockerfile on Linux x86-64. The server reads PORT (default 8000). Use one process and one replica. Runs queue serially and stay in the runs directory. Provision storage for uploads and outputs, avoid redeploying during judging, and keep the service available for at least 120 hours after submission. Files on ephemeral storage can disappear on restart. Treat each run URL as private to its recipients.
+1. **Simulate the returns.** [The simulator](simulator.py) perturbs each mount position and orientation, then traces rays against the object, hangar and equipment. Only the first surface along each ray can produce a measurement. The [sensor model](sensor.json) includes angular error, a range bias per station and distance-dependent noise.
+2. **Estimate station poses.** [The registration code](scanning.py) starts from nominal mount positions and aligns sparse measurements to the known hangar. Four point-to-plane least-squares updates narrow the rejection threshold from 150 mm to 10 mm. This keeps foreground returns from pulling the alignment toward the object.
+3. **Find the object.** Returns closer than the expected hangar surface identify parts of the sweep worth sampling at full resolution. The simulator also samples neighboring directions to catch edges. Skipping empty regions saves computation while preserving the modeled sweep duration.
+4. **Merge the scans.** Each station filters out returns near the hangar and mounts. [The pipeline](main.py) streams the remaining points into one file in hangar coordinates. Registration uses the estimated poses. The object mesh and true scanner poses stay on the simulation and display side.
+5. **Replay the sweep.** [The preview](preview.py) samples up to 40,000 points per station from the completed PLY and estimates acquisition time from each beam angle. The [Three.js viewer](web/viewer.js) shows this smaller sample alongside the full registered count.
 
-Replace the input with an object STL already positioned in the hangar world frame (metres, Z up). Choose a new output filename for each run. For a smaller smoke test use `--density low`. All stations use the same setting for every object in a given configuration. The output is a binary XYZ PLY in metres.
+## Aircraft benchmark
 
-## How the scan works
+Both runs used the same 787-10 model and station layout. Sweep time describes the simulated instruments. Processing time depends on the host machine and excludes offline evaluation.
 
-Eight fixed Leica RTC360 stations cover the four walls at two heights. Low stations look under overhangs and upper stations look down from the catwalk level. The proposed installation uses the external AC adapter. The scanner settings, uncertainty assumptions and references are in [sensor.json](sensor.json).
+| Density | Sweep | Processing | Points | Coverage at 3 mm | Coverage at 100 mm | RMS error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Low | 25 s | 37 s | 2,226,650 | 2.13% | 97.53% | 1.92 mm |
+| High | 100 s | 222 s | 35,596,188 | 24.83% | 99.12% | 1.93 mm |
 
-1. The simulator places each instrument with a repeatable random installation error. It casts rays against the hangar and object together, keeping only the first return. It models angular uncertainty, station range bias and random range noise.
-2. The scanner observes a sparse subset of its full dome grid. Starting from nominal mount coordinates, it estimates pose by aligning measured background returns to the known hangar. Four point-to-plane least squares iterations tighten the rejection threshold to exclude foreground and mismatched surfaces.
-3. Returns significantly ahead of the expected background identify angular regions to retain at native resolution. The simulator skips unused samples to save computation. It charges the full physical sweep time. The same sweep supplies discovery and detail samples.
-4. The pipeline rejects points close to the known structure and transforms the remaining local returns into the shared hangar frame. Registration to this common map allows direct merging. The writer streams the points without synthesizing additional samples.
+**Why does coverage change so much while RMS stays almost constant?** A point can land very close to the aircraft skin and still be several centimeters from the next point. Higher density closes those gaps. It has little effect on the range noise of individual returns.
 
-Only the physical scene receives the object mesh during acquisition. The perception code in [scanning.py](scanning.py) receives local returns and uses the published map and nominal installation layout. It never receives simulator poses or object labels.
-
-The sparse search can miss small isolated features. Background rejection can remove object points close to the floor or walls. Occluded surfaces remain unmeasured. Parallel sweep time excludes computation and transfer.
-
-The exterior model in hardware.py follows the Leica datasheet dimensions and product photograph. Detail proportions and optical centre are approximations. Mounts and other scanners occlude measurements. Other heads are held at their starting orientation for ray tests. Replay poses come from the simulator and are isolated from reconstruction. A conservative full rotation envelope checks clearance before scanning, so potential contacts can be overreported. The floor and deck attachment faces and each head's own rigid mounting interface are intentional. Conflicts are recorded at time zero and stop affected stations. A station that cannot estimate its pose contributes no points.
-
-## Development checks
-
-The mounted Boeing high-density run used eight simultaneous stations. Wall time excludes offline evaluation.
-
-| Density | Sweep | Wall time | Points | Within 3 mm | Within 100 mm | RMS |
-|---|---:|---:|---:|---:|---:|---:|
-| High (default) | 100 s | 222 s | 35,596,188 | 24.83% | 99.12% | 1.93 mm |
-
-No points exceeded the 100 mm exclusion threshold. High density produces about 427 MB of binary XYZ output on this object. Coverage depends on point spacing as well as range accuracy. These measurements apply only to the supplied development aircraft.
+The [offline evaluator](tests/evaluate.py) measures coverage by sampling 200,000 positions on the reference mesh in proportion to surface area and finding the nearest scan point. RMS measures the reverse distance, from each scan point to the closest triangle. The evaluator excludes distances over 100 mm from RMS. It excluded one point in the low-density run and none in the high-density run.
 
 ```sh
 python -m unittest discover -s tests
-python tests/evaluate.py b787_10.stl result.ply
+python tests/evaluate.py b787_10.stl aircraft.ply
 ```
 
-The evaluator alone compares the finished cloud against a known test mesh. It samples 200,000 surface positions by area and reports coverage within 3 mm and 100 mm. RMS uses the reverse distance from each output point to its nearest triangle, excluding errors over 100 mm. The separate visibility study in tests estimates unobstructed area before sensor errors. Neither study feeds acquisition.
+## Limits of the model
+
+- Fixed stations cannot see around every obstruction. The sparse search can miss small features, and the background filter can remove points close to walls or the floor. The pipeline leaves gaps unfilled.
+- The [scanner geometry](hardware.py) approximates the housing and optical center from product dimensions and photos. Other scanner heads stay at their initial orientations during ray tests.
+- [Clearance checks](collisions.py) use the full rotation envelope and can flag potential contact even if the head would clear an obstacle at a particular angle. A blocked station or one without enough visible hangar geometry for calibration contributes no points.
+
+See the [hardware cost estimate and engineering notes](BOM.pdf) for the proposed mounts, power supplies and layout tradeoffs. The results above are from simulation.

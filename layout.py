@@ -1,4 +1,4 @@
-"""Candidate mounting positions in the published hangar frame (metres)."""
+"""Candidate mounting positions in hangar coordinates (metres)."""
 
 def stations():
     # Low wall mounts, then high mounts just inside the upper catwalk rails.
