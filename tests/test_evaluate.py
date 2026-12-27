@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 import trimesh
-from evaluate import score
+from tests.evaluate import score
 
 
 class EvaluationTest(unittest.TestCase):
