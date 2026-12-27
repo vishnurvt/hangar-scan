@@ -3,7 +3,29 @@ import {OrbitControls} from '/three/examples/jsm/controls/OrbitControls.js'
 import {STLLoader} from '/three/examples/jsm/loaders/STLLoader.js'
 
 const $ = s => document.querySelector(s)
-const message = text => $('#status').textContent = text
+function message(text, error=false) {
+  $('#status').hidden=false
+  $('#status').classList.toggle('warning',error)
+  $('#status').textContent=text
+}
+const file = $('input[type=file]')
+const sources = {
+  pipe: '2.3 m wide · Open bore and two flanges',
+  block: '45 cm long · Rotated 32° off axis',
+  aircraft: '68.3 m long · About 427 MB at high density',
+  '': 'Position the STL in metres, Z up. The floor center is (0, 0, 0).'
+}
+$('#source').onchange = () => {
+  const value=$('#source').value
+  file.hidden=file.disabled=Boolean(value)
+  $('#hint').textContent=sources[value]
+}
+$('#density').onchange = () => {
+  const [seconds,range]={low:[25,130], medium:[50,130], high:[100,65]}[$('#density').value]
+  $('#duration').textContent=seconds+' s simulated sweep · '+range+' m range'
+}
+$('#source').onchange()
+$('#density').onchange()
 async function request(url, options) {
   const response = await fetch(url, options)
   const data = await response.json()
@@ -12,18 +34,20 @@ async function request(url, options) {
 }
 $('form').onsubmit = async event => {
   event.preventDefault()
-  $('button').disabled = true
-  message('Uploading object…')
+  $('button[type=submit]').disabled = true
+  message('Preparing scan…')
   try {
-    const job = await request('/runs',{method:'POST',body:new FormData(event.target)})
+    const body=new FormData(event.target)
+    if (!file.disabled) body.delete('example')
+    const job = await request('/runs',{method:'POST',body})
     location.search = '?run='+job.id
   } catch (error) {
-    message(error.message)
-    $('button').disabled = false
+    message(error.message,true)
+    $('button[type=submit]').disabled = false
   }
 }
 const id = new URLSearchParams(location.search).get('run')
-if (id) poll().catch(error=>message(error.message))
+if (id) poll().catch(error=>message(error.message,true))
 async function poll() {
   const url = '/runs/'+encodeURIComponent(id)
   let log
@@ -35,9 +59,11 @@ async function poll() {
       log.stations.length+' of 8 stations complete. You can return to this URL.')
     await new Promise(resolve=>setTimeout(resolve,2000))
   }
-  message(log.points.toLocaleString()+' points · '+log.seconds+' s simulated · '+log.wall_seconds+' s processing')
+  message(log.points.toLocaleString()+' points · '+log.seconds+' s sweep\n'+log.wall_seconds+' s processing')
+  $('#runTitle').textContent='Reconstruction · '+log.density+' density'
   $('#cloud').href = url+'/scan.ply'
   $('#report').href = url+'/scan.json'
+  $('#example').hidden = true
   $('section').hidden = false
   $('#events').classList.toggle('warning',log.collisions.length>0)
   $('#events').textContent = log.collisions.length ?
@@ -101,9 +127,17 @@ async function replay(url,log) {
     $('#camera').add(new Option(s.name+' · RTC360'))
     return rotating
   })
+  // Frame the uploaded model for display only. The server has finished registration.
+  object.computeBoundingSphere()
   function focus(){
-    const i=$('#camera').selectedIndex-1
-    if(i<0){
+    const i=$('#camera').selectedIndex-2
+    if(i===-2){
+      const {center,radius}=object.boundingSphere
+      controls.target.copy(center)
+      const halfHeight=Math.tan(T.MathUtils.degToRad(camera.fov/2))
+      const distance=1.1*radius/(halfHeight*Math.min(1,canvas.clientWidth/canvas.clientHeight))
+      camera.position.set(.8,-1.3,.85).setLength(distance).add(center)
+    } else if(i===-1){
       camera.position.set(82,-92,70)
       controls.target.set(0,0,8)
     } else {
@@ -142,7 +176,7 @@ async function replay(url,log) {
   const links=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({
     vertexColors:true,transparent:true,opacity:.42,depthWrite:false}))
   scene.add(links)
-  let playing=true, progress=0, last=performance.now(), previous=-1
+  let playing=false, progress=bins, last=performance.now(), previous=-1
   function update(){
     const b=Math.floor(progress)
     const finished=b===bins

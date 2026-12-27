@@ -1,56 +1,95 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hangar Scan | 3D laser scanning simulator</title>
-<style>
-body{margin:3vh auto;padding:0 4%;max-width:1120px;background:#101820;color:#eef4fa;font:16px/1.5 system-ui}
-h1{font-size:30px;margin-bottom:0}p{color:#bed0df}button,select,input::file-selector-button,a{font:inherit;border:0;border-radius:5px;background:#294155;color:white;padding:8px 14px;cursor:pointer}
-form,nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
-button[type=submit],a{background:#85e4ca;color:#10292a;text-decoration:none}
-button:disabled{opacity:.5}canvas{display:block;width:100%;height:55vh;background:#111e2a;border:1px solid #344654;margin:16px 0}
-#events{color:#85e4ca;white-space:pre-line;margin-left:auto}
-#events.warning{color:#ff9797}
-fieldset{display:flex;flex-wrap:wrap;gap:14px;border:0;padding:12px 0 0;margin:0}
-label{cursor:pointer}input{accent-color:#85e4ca}
-#legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px;font-size:14px}
-#legend[hidden]{display:none}
-#timeline{flex:1;min-width:160px}
-output,footer{font-variant-numeric:tabular-nums}
-footer{display:flex;flex-wrap:wrap;gap:22px;margin-top:14px;color:#bed0df}
-strong{color:white}small{color:#bed0df}
-</style>
-<h1>Hangar Scan</h1>
-<p>Eight Leica RTC360 stations · High density · World coordinates in metres, Z up</p>
-<form><input name="file" type="file" accept=".stl" required><button type="submit">Start scan</button></form>
-<p id="status" role="status">Upload one positioned object. Keep the run URL to return for your downloads.</p>
-<section hidden>
-<nav><a id="cloud">Download PLY</a><a id="report">Download run report</a><span id="events"></span></nav>
-<fieldset aria-label="Visible layers">
-<label><input type="checkbox" id="object" checked> Object</label>
-<label><input type="checkbox" id="points" checked> Point cloud</label>
-<label><input type="checkbox" id="hall" checked> Hangar</label>
-<label><input type="checkbox" id="hardware" checked> Scanners</label>
-<label><input type="checkbox" id="planes" checked> Scan planes</label>
-<select aria-label="Camera" id="camera"><option>Hangar overview</option></select>
-</fieldset>
-<div id="legend"></div>
-<canvas></canvas>
-<nav>
-<button id="play">Pause</button><button id="restart">Restart</button>
-<select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="5" selected>5×</option><option value="10">10×</option></select>
-<input id="timeline" type="range" min="0" max="1000" value="0" aria-label="Sweep progress">
-<output id="time"></output><button id="end">Jump to end</button>
-</nav>
-<footer>
-<span>Active scanners <strong id="active"></strong></span>
-<span>Registered points <strong id="count"></strong></span>
-<span>Preview points <strong id="shown"></strong></span>
-<span>Collisions <strong id="collisions"></strong></span>
-</footer>
-<p>Hide Object to inspect the measured cloud alone. Colors identify the contributing station. The PLY contains every registered point. Drag to orbit and scroll to zoom.</p>
-<small id="note">Cyan fans show the sweep direction. Colored lines connect scanners to a sample of recent returns. Replay timing follows the modeled sweep angle.</small>
-</section>
+<title>LiDAR Reconstruction | Multi-view simulator</title>
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+      <path d="M3 13 20 4 37 13 20 22Z" fill="currentColor" fill-opacity=".14"/>
+      <path d="m3 20 17 9 17-9M3 27l17 9 17-9" stroke-dasharray="2 2"/>
+    </g>
+  </svg>
+  <h1>LiDAR Reconstruction</h1>
+  <span class="mono">Multi-view simulator</span>
+</header>
+<main>
+  <aside>
+    <form>
+      <h2>New scan</h2>
+      <label for="source">Object</label>
+      <select name="example" id="source">
+        <option value="pipe">Flanged pipe</option>
+        <option value="block">Rotated block</option>
+        <option value="aircraft">Boeing 787-10</option>
+        <option value="">Upload STL…</option>
+      </select>
+      <input type="file" name="file" aria-label="Positioned STL file" accept=".stl" hidden disabled required>
+      <small id="hint">2.3 m wide · Open bore and two flanges</small>
+      <label for="density">Scan density</label>
+      <select id="density" name="density">
+        <option value="low">Low · 12 mm at 10 m</option>
+        <option value="medium">Medium · 6 mm at 10 m</option>
+        <option value="high" selected>High · 3 mm at 10 m</option>
+      </select>
+      <small id="duration">100 s simulated sweep · 65 m range</small>
+      <button type="submit">Start scan <span aria-hidden="true">→</span></button>
+    </form>
+    <div id="status" role="status" hidden></div>
+    <div class="setup">
+      <h2>Installation</h2>
+      <dl>
+        <dt>LiDAR</dt><dd>8 × Leica RTC360</dd>
+        <dt>Mounts</dt><dd>0.65 m / 13.6 m</dd>
+        <dt>Floor</dt><dd>80 × 72 m</dd>
+        <dt>Frame</dt><dd>Metres · Z up</dd>
+      </dl>
+    </div>
+  </aside>
+  <article id="example">
+    <div class="bar"><h2>Example reconstruction</h2><span class="mono">Boeing 787-10</span></div>
+    <img src="/reference.png" alt="A simulated 787-10 point cloud colored by scanner">
+    <div class="metrics">
+      <div><small>Registered points</small><strong>35,596,188</strong></div>
+      <div><small>Simulated sweep</small><strong>100 s</strong></div>
+      <div><small>Surface RMS error</small><strong>1.93 mm</strong></div>
+    </div>
+    <p>Each color identifies one scanner. Run an example or upload a model to inspect the sweep and download the registered point cloud.</p>
+  </article>
+  <section hidden>
+    <div class="bar"><h2 id="runTitle">Reconstruction</h2>
+      <a id="report" download>Run report</a><a id="cloud" download>Download PLY ↓</a>
+    </div>
+    <fieldset aria-label="Visible layers">
+      <label><input type="checkbox" id="object">Object</label>
+      <label><input type="checkbox" id="points" checked>Point cloud</label>
+      <label><input type="checkbox" id="hall" checked>Hangar</label>
+      <label><input type="checkbox" id="hardware" checked>Scanners</label>
+      <label><input type="checkbox" id="planes" checked>Scan planes</label>
+      <select aria-label="Camera" id="camera"><option>Object view</option><option>Hangar overview</option></select>
+    </fieldset>
+    <div class="viewport"><div id="legend"></div><canvas aria-label="3D scan replay"></canvas></div>
+    <nav aria-label="Playback">
+      <button id="play">Pause</button><button id="restart">Restart</button>
+      <select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="5" selected>5×</option><option value="10">10×</option></select>
+      <input id="timeline" type="range" min="0" max="1000" value="0" aria-label="Sweep progress">
+      <output id="time"></output><button id="end">Jump to end</button>
+    </nav>
+    <div class="metrics">
+      <div><small>Active scanners</small><strong id="active"></strong></div>
+      <div><small>Registered points</small><strong id="count"></strong></div>
+      <div><small>Preview points</small><strong id="shown"></strong></div>
+      <div><small>Collisions</small><strong id="collisions"></strong></div>
+    </div>
+    <p id="events"></p>
+    <p id="note">Drag to orbit and scroll to zoom. Toggle Object to compare the input mesh with the scan. Colors identify stations. Cyan fans show the sweep angle. The PLY contains all registered points.</p>
+  </section>
+</main>
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script>
 <script type="module" src="/web/viewer.js"></script>
+</body>
 </html>

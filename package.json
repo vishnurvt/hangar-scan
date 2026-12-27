@@ -1,5 +1,5 @@
 {
-  "name": "hangar-scan",
+  "name": "lidar-reconstruction",
   "private": true,
   "dependencies": {
     "three": "0.170.0"

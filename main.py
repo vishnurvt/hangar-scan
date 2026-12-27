@@ -1,4 +1,4 @@
-"""Run the fixed scanner prototype locally in metre coordinates."""
+"""Reconstruct a positioned STL with eight simulated LiDAR stations."""
 import argparse
 import json
 from pathlib import Path

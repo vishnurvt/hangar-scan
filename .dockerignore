@@ -5,5 +5,10 @@
 !*.py
 !sensor.json
 !Hangar_model.stl
+!b787_10.stl
+!examples/
+!examples/*.stl
+!docs/
+!docs/aircraft.png
 !web/
 !web/**
